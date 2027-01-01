@@ -1,5 +1,6 @@
 import { COLLECTIONS, DuplicateRecordError, repo } from "@/lib/db";
 import { sendConnectionAcceptedEmail, sendInvitationEmail } from "@/lib/mail";
+import { getRequestAppUrl } from "@/lib/request-url";
 import { notify } from "@/services/notifications.service";
 import { getUserByEmail, getUserById, getProfile, updateProfile } from "@/services/profiles.service";
 import type { AuthUser, CoupleRoom, PartnerInvitation, UserProfile } from "@/types";
@@ -7,8 +8,6 @@ import type { AuthUser, CoupleRoom, PartnerInvitation, UserProfile } from "@/typ
 const rooms = () => repo<CoupleRoom>(COLLECTIONS.coupleRoom);
 const invitations = () => repo<PartnerInvitation>(COLLECTIONS.partnerInvitation);
 const users = () => repo<AuthUser>(COLLECTIONS.user);
-
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -145,9 +144,10 @@ export async function sendPartnerRequest(input: {
 }
 
 async function deliverInvitation(invitation: PartnerInvitation, me: AuthUser, message: string | null) {
+  const appUrl = await getRequestAppUrl();
   const url = invitation.toUserId
-    ? `${APP_URL}/connect-partner?invite=${invitation.token}`
-    : `${APP_URL}/register?invite=${invitation.token}&email=${encodeURIComponent(invitation.toEmail)}`;
+    ? `${appUrl}/connect-partner?invite=${invitation.token}`
+    : `${appUrl}/register?invite=${invitation.token}&email=${encodeURIComponent(invitation.toEmail)}`;
   await sendInvitationEmail({
     to: invitation.toEmail,
     inviterName: me.name,
@@ -158,7 +158,9 @@ async function deliverInvitation(invitation: PartnerInvitation, me: AuthUser, me
 
 export async function incomingInvitations(userId: string): Promise<PartnerInvitation[]> {
   const me = await getUserById(userId);
-  if (!me) return [];
+  // An unverified signup can claim any email address. Do not expose or allow
+  // actions on email-addressed invitations until that address is verified.
+  if (!me?.emailVerified) return [];
   const byId = await invitations().find({ toUserId: userId, status: "pending" }, { sort: { createdAt: -1 } });
   const byEmail = await invitations().find(
     { toEmail: normalizeEmail(me.email), toUserId: null, status: "pending" },
@@ -179,9 +181,18 @@ export async function invitationHistory(userId: string): Promise<PartnerInvitati
   );
 }
 
-export async function invitationByToken(token: string): Promise<{ invitation: PartnerInvitation; inviter: AuthUser | null } | null> {
+export async function invitationByToken(
+  token: string,
+  userId: string,
+): Promise<{ invitation: PartnerInvitation; inviter: AuthUser | null } | null> {
   const invitation = await invitations().findOne({ token });
   if (!invitation) return null;
+  const recipient = await getUserById(userId);
+  if (!recipient?.emailVerified) return null;
+  const intendedForRecipient = invitation.toUserId
+    ? invitation.toUserId === userId
+    : normalizeEmail(invitation.toEmail) === normalizeEmail(recipient.email);
+  if (!intendedForRecipient) return null;
   const inviter = await getUserById(invitation.fromUserId);
   return { invitation, inviter };
 }
@@ -200,8 +211,12 @@ export async function rejectInvitation(userId: string, invitationId: string) {
     return { status: "error" as const, error: "This request is no longer available." };
   }
   const me = await getUserById(userId);
-  const belongsToMe =
-    invitation.toUserId === userId || (me && normalizeEmail(me.email) === normalizeEmail(invitation.toEmail));
+  if (!me?.emailVerified) {
+    return { status: "error" as const, error: "Verify your email address before answering a connection request." };
+  }
+  const belongsToMe = invitation.toUserId
+    ? invitation.toUserId === userId
+    : normalizeEmail(me.email) === normalizeEmail(invitation.toEmail);
   if (!belongsToMe) return { status: "error" as const, error: "This request is not yours to answer." };
 
   await invitations().updateOne(
@@ -235,8 +250,9 @@ export async function acceptInvitation(userId: string, invitationId: string): Pr
   if (invitation.status !== "pending") {
     return { status: "error", error: "This request has already been answered." };
   }
-  const intendedForMe =
-    invitation.toUserId === userId || normalizeEmail(invitation.toEmail) === normalizeEmail(me.email);
+  const intendedForMe = invitation.toUserId
+    ? invitation.toUserId === userId
+    : normalizeEmail(invitation.toEmail) === normalizeEmail(me.email);
   if (!intendedForMe) return { status: "error", error: "This request is not yours to answer." };
   if (invitation.fromUserId === userId) {
     return { status: "error", error: "You cannot connect with yourself." };

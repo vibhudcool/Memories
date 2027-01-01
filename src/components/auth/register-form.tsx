@@ -13,7 +13,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
+import { safeAuthRedirect } from "@/lib/auth-redirect";
 import { registerSchema, type RegisterInput } from "@/validations/auth";
+
+function invitationCallback(next: string | null, inviteToken: string | undefined): string {
+  const fallback = inviteToken
+    ? `/connect-partner?invite=${encodeURIComponent(inviteToken)}`
+    : "/onboarding";
+  return safeAuthRedirect(next, fallback);
+}
 
 export function RegisterForm() {
   const router = useRouter();
@@ -27,7 +35,7 @@ export function RegisterForm() {
     resolver: zodResolver(registerSchema),
     defaultValues: {
       fullName: "",
-      email: "",
+      email: prefillEmail,
       password: "",
       confirmPassword: "",
       inviteToken,
@@ -41,7 +49,7 @@ export function RegisterForm() {
       name: values.fullName,
       email: values.email,
       password: values.password,
-      callbackURL: "/dashboard",
+      callbackURL: invitationCallback(params.get("next"), inviteToken),
     });
 
     if (authError) {
@@ -55,16 +63,19 @@ export function RegisterForm() {
 
     toast.success("Account created — a verification email is on its way.");
     startTransition(() => {
-      router.push(values.inviteToken ? `/connect-partner?invite=${values.inviteToken}` : "/onboarding");
+      router.push(invitationCallback(params.get("next"), values.inviteToken));
       router.refresh();
     });
   });
 
   return (
     <div className="space-y-4">
-      <GoogleButton label="Sign up with Google" callbackURL="/onboarding" />
+      <GoogleButton
+        label="Sign up with Google"
+        callbackURL={invitationCallback(params.get("next"), inviteToken)}
+      />
       <AuthDivider />
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      <form onSubmit={onSubmit} method="post" className="space-y-4" noValidate>
         <FormError message={error} />
         {inviteToken && (
           <div className="rounded-2xl border border-rose-200 bg-rose-50/70 px-3.5 py-2.5 text-[12.5px] text-rose-800 dark:border-rose-300/20 dark:bg-rose-300/5 dark:text-rose-200">

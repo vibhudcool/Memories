@@ -42,7 +42,7 @@ export default async function ConnectPartnerPage({
 
   const [incoming, sent] = await Promise.all([incomingInvitations(user.id), sentInvitations(user.id)]);
   const senders = await Promise.all(incoming.map(async (invitation) => getUserById(invitation.fromUserId)));
-  const invitePreview = params.invite ? await invitationByToken(params.invite) : null;
+  const invitePreview = params.invite ? await invitationByToken(params.invite, user.id) : null;
 
   return (
     <div className="space-y-6">

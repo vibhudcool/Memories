@@ -83,6 +83,7 @@ export function VerifyEmailClient() {
         </p>
       ) : (
         <form
+          method="post"
           className="space-y-3"
           onSubmit={async (event) => {
             event.preventDefault();

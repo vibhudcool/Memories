@@ -50,7 +50,10 @@ export async function sendWebPush(userId: string, payload: PushPayload): Promise
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode;
       if (status === 404 || status === 410) {
-        await repo<PushSubscription>(COLLECTIONS.pushSubscription).deleteOne({ endpoint: subscription.endpoint });
+        await repo<PushSubscription>(COLLECTIONS.pushSubscription).deleteOne({
+          _id: subscription._id,
+          userId,
+        });
       }
     }
   }

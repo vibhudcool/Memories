@@ -217,6 +217,8 @@ The app never creates the first admin through the UI. Public registration always
    | `CLOUDINARY_*` | optional | enables signed direct uploads |
    | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | optional | web push |
    | `CRON_SECRET` | recommended | protects `/api/cron/jobs` |
+   | `AUTH_IP_HEADER` | optional | self-hosted proxy header that replaces client values (for example `x-real-ip`) |
+   | `TRUSTED_PROXY_CIDRS` | optional | comma-separated proxy IPs/CIDRs when proxies append to `X-Forwarded-For` |
    | `DEFAULT_TIMEZONE` | optional | fallback before a couple chooses |
 
 3. Deploy, then provision the first administrator against production:
@@ -231,7 +233,7 @@ The app never creates the first admin through the UI. Public registration always
    ```json
    { "crons": [{ "path": "/api/cron/jobs", "schedule": "0 * * * *" }] }
    ```
-   The route requires `Authorization: Bearer $CRON_SECRET` (or `?secret=…`) in production and runs
+   The route requires `Authorization: Bearer $CRON_SECRET` (or `?secret=…`) in every environment and runs
    `runScheduledJobs()`: unlock notifications, one daily streak reminder per member after 19:00 local
    (never more than once a day), and cleanup of stale celebrations. Every job is idempotent.
 6. Verify the deployment: `https://your-domain.com/api/health` reports backend, mail and media mode without exposing secrets.
@@ -241,15 +243,18 @@ The app never creates the first admin through the UI. Public registration always
 ## Security and privacy model
 
 **Identity & sessions**
-* Better Auth with the MongoDB adapter (memory adapter locally), 30-day rotating sessions, `HttpOnly` + `SameSite=Lax` cookies, `Secure` automatically on HTTPS, cookie cache capped at 5 minutes.
-* Email verification is required before accepting a partner invitation.
+* Better Auth with the MongoDB adapter (persistent memory adapter locally), 30-day rotating sessions, `HttpOnly` + `SameSite=Lax` cookies, `Secure` automatically on HTTPS, and no authorization cookie cache so session revocation is immediate.
+* Password changes always revoke the user's other sessions on the server, even if a client requests otherwise; Better Auth issues the caller a fresh session cookie.
+* Auth origin checks trust only exact configured deployment URLs, loopback development hosts, and the current Arena sandbox's `<port>-<sandbox-id>.e2b.app` host. Wildcard Vercel/e2b origins are not trusted, and invalid or mismatched origins are rejected before Better Auth handles the request.
+* Email verification is required before viewing or answering email-based partner invitations; token previews and actions are scoped to the verified recipient.
 * TOTP two-factor via Better Auth's reviewed implementation; admins are expected to enable it.
-* Rate limits on auth endpoints (Better Auth) plus per-action throttles (invitations, upload intents).
+* Rate limits on auth endpoints (Better Auth), stored in the configured database and persisted locally. Vercel uses its overwritten `x-real-ip`; other deployments must set `AUTH_IP_HEADER` or `TRUSTED_PROXY_CIDRS` for their actual proxy. Without a trusted source, forwarding headers are ignored and callers use a shared safe bucket rather than spoofable IP keys. Per-action throttles also cover invitations and upload intents.
 
 **Authorization**
 * Every page resolves the session on the server: `requireUser`, `requireCouple`, `requireAdmin`. Unauthorized users are redirected, never shown a half-rendered page.
 * Every server action re-parses its input with the same Zod schema the form uses, then re-checks the actor's room membership.
 * Every route handler re-authenticates (`apiUser()`), then authorises against a room fetched from the database — never from the query string or body.
+* Owner-only resources are scoped in the database query: push subscriptions cannot be claimed or removed by another user, and room membership alone does not allow deleting a partner's voice recording.
 * Room isolation: reads go through `getActiveRoom(userId)` / `requireCouple()`, which require `status === "active"` **and** `members.includes(userId)`. `getEntryForViewer` additionally re-checks both on every call, so a stale room object cannot leak content.
 * IDOR: object ids are resolved *inside* the room context, so a valid id from another room returns `null`/404 (covered by tests).
 * Disconnect sets the room to `disconnected` and revokes both members immediately; historic rows are never transferred to the other person.

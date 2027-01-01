@@ -6,7 +6,15 @@ import { makeCouple, makeRoom, makeUser, makeProfile } from "@/tests/factories";
 import { createDiaryEntry, getEntryForViewer, listDiaryEntries } from "@/services/diary.service";
 import { createFutureLetter, getLetterForViewer } from "@/services/letters.service";
 import { todayQuestionState, submitAnswer } from "@/services/questions.service";
-import { acceptInvitation, disconnectRelationship, sendPartnerRequest, getActiveRoom } from "@/services/couple.service";
+import {
+  acceptInvitation,
+  disconnectRelationship,
+  sendPartnerRequest,
+  getActiveRoom,
+  incomingInvitations,
+  invitationByToken,
+  rejectInvitation,
+} from "@/services/couple.service";
 import { evaluateAchievements } from "@/services/achievements.service";
 import { storeLocalUpload, getLocalAsset } from "@/services/media.service";
 import { partnerLatestSharedMood, recordMood, roomMoodHistory } from "@/services/mood.service";
@@ -104,6 +112,33 @@ describe("partner connection invariants", () => {
 
     const rooms = await repo(COLLECTIONS.coupleRoom).find({ status: "active" });
     expect(rooms).toHaveLength(1);
+  });
+
+  it("requires a verified recipient for email invitations and token previews", async () => {
+    const inviter = await makeUser({ email: `inviter-${crypto.randomUUID()}@example.com` });
+    await makeProfile(inviter);
+    const inviteeEmail = `invitee-${crypto.randomUUID()}@example.com`;
+    const sent = await sendPartnerRequest({ userId: inviter.id, partnerEmail: inviteeEmail });
+    expect(sent.status).toBe("sent");
+    const invitation = await repo<PartnerInvitation>(COLLECTIONS.partnerInvitation).findOne({
+      fromUserId: inviter.id,
+      toEmail: inviteeEmail,
+      status: "pending",
+    });
+    expect(invitation).toBeTruthy();
+
+    const recipient = await makeUser({ email: inviteeEmail, emailVerified: false });
+    const outsider = await makeUser({ email: `outsider-${crypto.randomUUID()}@example.com` });
+    expect(await incomingInvitations(recipient.id)).toHaveLength(0);
+    expect(await invitationByToken(invitation!.token, recipient.id)).toBeNull();
+    expect(await invitationByToken(invitation!.token, outsider.id)).toBeNull();
+    expect((await rejectInvitation(recipient.id, invitation!._id)).status).toBe("error");
+    expect((await rejectInvitation(outsider.id, invitation!._id)).status).toBe("error");
+
+    await repo(COLLECTIONS.user).updateOne({ id: recipient.id }, { $set: { emailVerified: true } });
+    expect(await incomingInvitations(recipient.id)).toHaveLength(1);
+    expect(await invitationByToken(invitation!.token, recipient.id)).not.toBeNull();
+    expect((await rejectInvitation(recipient.id, invitation!._id)).status).toBe("ok");
   });
 
   it("refuses self-pairing", async () => {

@@ -104,6 +104,6 @@ export async function apiAdmin(): Promise<AuthUser | null> {
 }
 
 export async function isAdmin(): Promise<boolean> {
-  const user = await getCurrentUser();
+  const user = await apiUser();
   return user?.role === "admin";
 }
