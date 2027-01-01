@@ -1,0 +1,216 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, ui-serif, serif;
+    --font-hand: "Segoe Script", "Bradley Hand", "Brush Script MT", "Apple Chancery", cursive;
+
+    --canvas: #FFF8F2;
+    --surface: #FFFFFF;
+    --elevated: #FFFCF9;
+    --ink: #2A1A23;
+    --muted: #8A7580;
+    --line: #F1DFD9;
+    --ring: #A64D79;
+  }
+
+  .dark {
+    --canvas: #18121E;
+    --surface: #201826;
+    --elevated: #261D2E;
+    --ink: #F6EDF2;
+    --muted: #B4A3B9;
+    --line: #34293D;
+    --ring: #E8A0BF;
+  }
+
+  * {
+    border-color: var(--line);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: rgba(232, 160, 191, 0.4);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(166, 77, 121, 0.25);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+@layer components {
+  .surface-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 1.5rem;
+    box-shadow: 0 1px 2px rgba(58, 30, 45, 0.03), 0 18px 40px -34px rgba(58, 30, 45, 0.6);
+  }
+
+  .glass {
+    background: color-mix(in srgb, var(--surface) 72%, transparent);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  }
+
+  .romantic-gradient {
+    background-image: linear-gradient(135deg, rgba(232, 160, 191, 0.22), rgba(184, 164, 227, 0.22));
+  }
+
+  .hero-glow {
+    background-image: radial-gradient(1100px 480px at 10% -15%, rgba(232, 160, 191, 0.35), transparent 62%),
+      radial-gradient(820px 420px at 95% 0%, rgba(184, 164, 227, 0.32), transparent 58%);
+  }
+
+  .divider-dots::before {
+    content: "";
+    display: block;
+    height: 1px;
+    background-image: radial-gradient(circle, var(--line) 1px, transparent 1px);
+    background-size: 8px 1px;
+  }
+
+  .hand {
+    font-family: var(--font-hand);
+  }
+
+  .display {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  .polaroid {
+    background: #fff;
+    padding: 0.85rem 0.85rem 2.6rem;
+    border-radius: 0.35rem;
+    box-shadow: 0 12px 32px -18px rgba(58, 30, 45, 0.55), 0 2px 4px rgba(58, 30, 45, 0.08);
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+  }
+  .polaroid:hover {
+    transform: translateY(-6px) rotate(-0.6deg);
+    box-shadow: 0 26px 44px -22px rgba(58, 30, 45, 0.6);
+  }
+
+  .diary-prose {
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: 1.075rem;
+    line-height: 1.85;
+    letter-spacing: 0.002em;
+  }
+  .diary-prose p {
+    margin-bottom: 1.05rem;
+  }
+  .diary-prose h2 {
+    font-size: 1.4rem;
+    font-weight: 600;
+    margin: 1.7rem 0 0.75rem;
+  }
+  .diary-prose h3 {
+    font-size: 1.2rem;
+    font-weight: 600;
+    margin: 1.4rem 0 0.6rem;
+  }
+  .diary-prose blockquote {
+    border-left: 3px solid #E8A0BF;
+    padding-left: 1rem;
+    font-style: italic;
+    color: var(--muted);
+    margin: 1.2rem 0;
+  }
+  .diary-prose ul,
+  .diary-prose ol {
+    margin: 0 0 1rem 1.35rem;
+  }
+  .diary-prose ul {
+    list-style: disc;
+  }
+  .diary-prose ol {
+    list-style: decimal;
+  }
+  .diary-prose li {
+    margin-bottom: 0.35rem;
+  }
+  .diary-prose a {
+    color: #A64D79;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .dark .diary-prose a {
+    color: #E8A0BF;
+  }
+  .diary-prose strong {
+    font-weight: 650;
+  }
+
+  .editor-surface:empty::before {
+    content: attr(data-placeholder);
+    color: var(--muted);
+    font-style: italic;
+    pointer-events: none;
+  }
+
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--line) 55%, transparent) 25%,
+      color-mix(in srgb, var(--line) 85%, transparent) 37%,
+      color-mix(in srgb, var(--line) 55%, transparent) 63%
+    );
+    background-size: 400% 100%;
+    animation: shimmer 2.2s ease infinite;
+    border-radius: 0.75rem;
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
