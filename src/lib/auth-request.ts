@@ -2,6 +2,7 @@ import {
   getConfiguredAppOrigins,
   getConfiguredAppUrl,
   isAllowedRequestHost,
+  isCurrentPreviewOrigin,
   normalizeAuthRequest,
   resolveRequestOrigin,
 } from "@/lib/request-url";
@@ -47,12 +48,17 @@ export async function prepareAuthRequest(request: Request): Promise<Request | Re
 
   // Better Auth intentionally permits some cookie-less server-to-server
   // requests without an origin check. At this route boundary, however, any
-  // supplied browser origin must still be one of our exact configured origins.
-  // This also covers Referer, which Better Auth uses when Origin is absent.
+  // supplied browser origin must still be an exact configured origin or the
+  // exact current non-loopback preview. Never accept another sandbox or a
+  // wildcard as a substitute for the canonical application URL.
   const browserOrigin = request.headers.get("origin") || request.headers.get("referer");
   if (configuredAppUrl && browserOrigin) {
     try {
-      if (!getConfiguredAppOrigins().includes(new URL(browserOrigin).origin)) return invalidOriginResponse();
+      const candidate = new URL(browserOrigin);
+      const isExactConfiguredOrigin = getConfiguredAppOrigins().includes(candidate.origin);
+      if (!isExactConfiguredOrigin && !isCurrentPreviewOrigin(candidate.origin)) {
+        return invalidOriginResponse();
+      }
     } catch {
       return invalidOriginResponse();
     }

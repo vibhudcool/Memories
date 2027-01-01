@@ -53,5 +53,25 @@ describe("auth request origin normalization", () => {
         new Headers({ host: "3000-sandbox-test.e2b.app", origin: "http://localhost:3000" }),
       ),
     ).toEqual({ ok: false });
+    expect(
+      resolveRequestOrigin(
+        new Headers({
+          host: "localhost:3000",
+          origin: "https://evil.example",
+          "x-forwarded-host": "3000-sandbox-test.e2b.app",
+          "x-forwarded-proto": "http",
+        }),
+      ),
+    ).toEqual({ ok: false });
+    expect(
+      resolveRequestOrigin(
+        new Headers({
+          host: "localhost:3000",
+          origin: "https://3000-other-sandbox.e2b.app",
+          "x-forwarded-host": "3000-sandbox-test.e2b.app",
+          "x-forwarded-proto": "http",
+        }),
+      ),
+    ).toEqual({ ok: false });
   });
 });
