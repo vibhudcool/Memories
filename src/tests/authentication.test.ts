@@ -62,6 +62,10 @@ describe("authentication flow", () => {
 
     const anonymousSession = await auth.handler(request("get-session"));
     expect(await anonymousSession.json()).toBeNull();
+    const invalidSession = await auth.api.getSession({
+      headers: new Headers({ cookie: "better-auth.session_token=invalid" }),
+    });
+    expect(invalidSession).toBeNull();
 
     const invalidSignIn = await auth.handler(
       request("sign-in/email", { email, password: `${password}-wrong` }),

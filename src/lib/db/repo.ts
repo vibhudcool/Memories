@@ -73,6 +73,31 @@ export async function getMongoDb() {
 /** Collections owned by Better Auth: its adapters tag rows with `id` only. */
 const ADAPTER_TABLES = new Set<string>(["user", "session", "account", "verification", "twoFactor"]);
 
+function objectIdValue(value: unknown): unknown {
+  if (typeof value === "string" && /^[\da-f]{24}$/i.test(value)) {
+    return new mongoose.Types.ObjectId(value);
+  }
+  if (Array.isArray(value)) return value.map(objectIdValue);
+  if (value && typeof value === "object" && !(value instanceof Date) && !(value instanceof mongoose.Types.ObjectId)) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, objectIdValue(item)]));
+  }
+  return value;
+}
+
+function normalizeAuthFilter(name: CollectionName, filter: Filter): Filter {
+  if (!ADAPTER_TABLES.has(name as string)) return filter;
+  return Object.fromEntries(
+    Object.entries(filter).map(([field, value]) => {
+      if (["$and", "$or", "$nor"].includes(field) && Array.isArray(value)) {
+        return [field, value.map((clause) => normalizeAuthFilter(name, clause as Filter))];
+      }
+      if (field === "id") return ["_id", objectIdValue(value)];
+      if (field === "_id" || field === "userId") return [field, objectIdValue(value)];
+      return [field, value];
+    }),
+  );
+}
+
 function collection(name: CollectionName): Doc[] {
   const db = getLocalDatabase();
   if (!db[name]) db[name] = [];
@@ -85,6 +110,12 @@ function collection(name: CollectionName): Doc[] {
     }
   }
   return rows;
+}
+
+function normalizeDocument<T extends Doc>(name: CollectionName, document: Doc): T {
+  if (!ADAPTER_TABLES.has(name as string) || typeof document.id === "string") return document as T;
+  if (document._id !== undefined) document.id = String(document._id);
+  return document as T;
 }
 
 function assertUnique(name: CollectionName, next: Doc, existingId: string | undefined) {
@@ -150,7 +181,7 @@ export class Repo<T extends Doc> {
   }
 
   async findById(id: string): Promise<T | null> {
-    return this.findOne({ _id: id } as Filter);
+    return this.findOne({ _id: id });
   }
 
   async findOne(filter: Filter = {}, options: FindOptions = {}): Promise<T | null> {
@@ -158,12 +189,12 @@ export class Repo<T extends Doc> {
       const db = await getMongoDb();
       const doc = await db
         .collection(this.name)
-        .findOne(filter, {
+        .findOne(normalizeAuthFilter(this.name, filter), {
           sort: options.sort as never,
           skip: options.skip,
           projection: options.projection as never,
         });
-      return (doc as T | null) ?? null;
+      return doc ? normalizeDocument<T>(this.name, doc as Doc) : null;
     }
     const rows = collection(this.name).filter((row) => matchesFilter(row, filter));
     const sorted = sortDocs(rows, options.sort);
@@ -174,7 +205,7 @@ export class Repo<T extends Doc> {
   async find(filter: Filter = {}, options: FindOptions = {}): Promise<T[]> {
     if (this.useMongo) {
       const db = await getMongoDb();
-      let cursor = db.collection(this.name).find(filter, {
+      let cursor = db.collection(this.name).find(normalizeAuthFilter(this.name, filter), {
         sort: options.sort as never,
         skip: options.skip,
         limit: options.limit,
@@ -182,7 +213,7 @@ export class Repo<T extends Doc> {
       });
       if (options.limit) cursor = cursor.limit(options.limit);
       if (options.skip) cursor = cursor.skip(options.skip);
-      return (await cursor.toArray()) as unknown as T[];
+      return (await cursor.toArray()).map((document) => normalizeDocument<T>(this.name, document as Doc));
     }
     let rows = collection(this.name).filter((row) => matchesFilter(row, filter));
     const sorted = sortDocs(rows, options.sort);
@@ -194,7 +225,7 @@ export class Repo<T extends Doc> {
   async count(filter: Filter = {}): Promise<number> {
     if (this.useMongo) {
       const db = await getMongoDb();
-      return db.collection(this.name).countDocuments(filter);
+      return db.collection(this.name).countDocuments(normalizeAuthFilter(this.name, filter));
     }
     return collection(this.name).filter((row) => matchesFilter(row, filter)).length;
   }
@@ -208,11 +239,11 @@ export class Repo<T extends Doc> {
     if (this.useMongo) {
       const db = await getMongoDb();
       try {
-        const result = await db.collection(this.name).findOneAndUpdate(filter, update, {
+        const result = await db.collection(this.name).findOneAndUpdate(normalizeAuthFilter(this.name, filter), update, {
           upsert: options.upsert,
           returnDocument: options.returnDocument ?? "after",
         });
-        return (result as unknown as T | null) ?? null;
+        return result ? normalizeDocument<T>(this.name, result as unknown as Doc) : null;
       } catch (error) {
         if (isDuplicateKeyError(error)) throw new DuplicateRecordError(`Duplicate record in ${this.name}`);
         throw error;
@@ -242,7 +273,7 @@ export class Repo<T extends Doc> {
   async updateMany(filter: Filter, update: Update): Promise<number> {
     if (this.useMongo) {
       const db = await getMongoDb();
-      const result = await db.collection(this.name).updateMany(filter, update);
+      const result = await db.collection(this.name).updateMany(normalizeAuthFilter(this.name, filter), update);
       return result.modifiedCount;
     }
     const rows = collection(this.name);
@@ -259,7 +290,7 @@ export class Repo<T extends Doc> {
   async deleteOne(filter: Filter): Promise<number> {
     if (this.useMongo) {
       const db = await getMongoDb();
-      const result = await db.collection(this.name).deleteOne(filter);
+      const result = await db.collection(this.name).deleteOne(normalizeAuthFilter(this.name, filter));
       return result.deletedCount;
     }
     const rows = collection(this.name);
@@ -273,7 +304,7 @@ export class Repo<T extends Doc> {
   async deleteMany(filter: Filter = {}): Promise<number> {
     if (this.useMongo) {
       const db = await getMongoDb();
-      const result = await db.collection(this.name).deleteMany(filter);
+      const result = await db.collection(this.name).deleteMany(normalizeAuthFilter(this.name, filter));
       return result.deletedCount;
     }
     const rows = collection(this.name);
@@ -289,7 +320,7 @@ export class Repo<T extends Doc> {
   async distinct(field: string, filter: Filter = {}): Promise<unknown[]> {
     if (this.useMongo) {
       const db = await getMongoDb();
-      return db.collection(this.name).distinct(field, filter);
+      return db.collection(this.name).distinct(field, normalizeAuthFilter(this.name, filter));
     }
     const values = collection(this.name)
       .filter((row) => matchesFilter(row, filter))

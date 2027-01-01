@@ -132,11 +132,14 @@ type AuthInstance = Awaited<ReturnType<typeof createAuth>>;
 
 const globalForAuth = globalThis as typeof globalThis & { __betweenUsAuth?: Promise<AuthInstance> };
 
-export function getAuth(): Promise<AuthInstance> {
-  if (!globalForAuth.__betweenUsAuth) {
-    globalForAuth.__betweenUsAuth = createAuth();
+export async function getAuth(): Promise<AuthInstance> {
+  const authPromise = (globalForAuth.__betweenUsAuth ??= createAuth());
+  try {
+    return await authPromise;
+  } catch (error) {
+    if (globalForAuth.__betweenUsAuth === authPromise) delete globalForAuth.__betweenUsAuth;
+    throw error;
   }
-  return globalForAuth.__betweenUsAuth;
 }
 
 export const authConfigSummary = {

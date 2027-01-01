@@ -9,11 +9,7 @@ import type { AuthUser, CoupleRoom, Role, SessionUser, UserProfile } from "@/typ
 
 export const getSession = cache(async () => {
   const auth = await getAuth();
-  try {
-    return await auth.api.getSession({ headers: await headers() });
-  } catch {
-    return null;
-  }
+  return auth.api.getSession({ headers: await headers() });
 });
 
 export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {

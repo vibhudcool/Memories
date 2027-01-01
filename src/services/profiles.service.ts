@@ -78,8 +78,7 @@ export async function touchLastActive(userId: string) {
 }
 
 export async function getUserById(userId: string): Promise<AuthUser | null> {
-  // Better Auth rows expose `id`; MongoDB persists it as `_id`.
-  return users().findOne({ $or: [{ id: userId }, { _id: userId }] });
+  return users().findById(userId);
 }
 
 export async function getUserByEmail(email: string): Promise<AuthUser | null> {
