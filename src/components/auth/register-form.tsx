@@ -46,7 +46,7 @@ export function RegisterForm() {
 
     if (authError) {
       setError(
-        authError.status === 422
+        authError.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL"
           ? "That email is already registered. Try signing in instead."
           : (authError.message ?? "We couldn't create your account. Please try again."),
       );

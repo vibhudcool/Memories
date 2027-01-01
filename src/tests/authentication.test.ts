@@ -45,6 +45,21 @@ describe("authentication flow", () => {
     );
     expect(signUp.status).toBe(200);
 
+    const anotherSignUp = await auth.handler(
+      request("sign-up/email", {
+        name: "Another Authentication Test",
+        email: `auth-test-${crypto.randomUUID()}@example.invalid`,
+        password,
+      }),
+    );
+    expect(anotherSignUp.status).toBe(200);
+
+    const duplicateSignUp = await auth.handler(
+      request("sign-up/email", { name: "Authentication Test", email, password }),
+    );
+    expect(duplicateSignUp.status).toBe(422);
+    expect((await duplicateSignUp.json()).code).toBe("USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL");
+
     const anonymousSession = await auth.handler(request("get-session"));
     expect(await anonymousSession.json()).toBeNull();
 
