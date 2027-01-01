@@ -9,6 +9,7 @@ import { getCurrentUser } from "@/lib/session";
 import { redirect } from "next/navigation";
 
 export const metadata: Metadata = { title: "Create your room" };
+export const dynamic = "force-dynamic";
 
 export default async function RegisterPage() {
   if (await getCurrentUser()) redirect("/dashboard");
