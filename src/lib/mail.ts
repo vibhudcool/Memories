@@ -3,7 +3,8 @@ import path from "node:path";
 
 import { Resend } from "resend";
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+import { getRequestAppUrl } from "@/lib/request-url";
+
 const FROM = process.env.EMAIL_FROM ?? "Between Us <onboarding@resend.dev>";
 
 export function isMailConfigured(): boolean {
@@ -56,7 +57,7 @@ export function readOutbox(limit = 20): OutboxEntry[] {
   }
 }
 
-function layout(options: { title: string; body: string; cta?: { label: string; url: string } }) {
+function layout(options: { title: string; body: string; appUrl: string; cta?: { label: string; url: string } }) {
   return `<!doctype html>
 <html>
   <body style="margin:0;padding:0;background:#FFF8F2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
@@ -77,7 +78,7 @@ function layout(options: { title: string; body: string; cta?: { label: string; u
             }
           </td></tr>
           <tr><td style="padding:18px 32px 28px;border-top:1px solid #F6E7E2;color:#9A8890;font-size:12px;">
-            Two hearts. One story. Endless memories. · <a href="${APP_URL}" style="color:#A64D79;text-decoration:none;">between-us</a>
+            Two hearts. One story. Endless memories. · <a href="${options.appUrl}" style="color:#A64D79;text-decoration:none;">between-us</a>
           </td></tr>
         </table>
       </td></tr>
@@ -94,7 +95,8 @@ async function deliver(options: {
   cta?: { label: string; url: string };
   text: string;
 }) {
-  const html = layout({ title: options.title, body: options.body, cta: options.cta });
+  const appUrl = await getRequestAppUrl();
+  const html = layout({ title: options.title, body: options.body, appUrl, cta: options.cta });
   if (!isMailConfigured()) {
     writeToOutbox({
       to: options.to,
@@ -186,26 +188,28 @@ export async function sendInvitationEmail(input: {
 }
 
 export async function sendConnectionAcceptedEmail(input: { to: string; partnerName: string }) {
+  const appUrl = await getRequestAppUrl();
   return deliver({
     to: input.to,
     subject: `You and ${input.partnerName} are connected`,
     title: "Your private room is ready",
     body: `<p style="margin:0 0 14px;">${input.partnerName} accepted your invitation. Your shared room now holds your diaries, memories and letters — visible only to the two of you.</p>
       <p style="margin:0;color:#8A7580;font-size:13px;">Start with a first diary entry. It only takes a minute.</p>`,
-    cta: { label: "Open our room", url: `${APP_URL}/dashboard` },
-    text: `You and ${input.partnerName} are now connected on Between Us: ${APP_URL}/dashboard`,
+    cta: { label: "Open our room", url: `${appUrl}/dashboard` },
+    text: `You and ${input.partnerName} are now connected on Between Us: ${appUrl}/dashboard`,
   });
 }
 
 export async function sendLetterUnlockedEmail(input: { to: string; fromName: string; title: string }) {
+  const appUrl = await getRequestAppUrl();
   return deliver({
     to: input.to,
     subject: `${input.fromName} left you a letter`,
     title: "A letter just unlocked",
     body: `<p style="margin:0 0 14px;">A letter from ${input.fromName} — “${input.title}” — is ready to be opened.</p>
       <p style="margin:0;color:#8A7580;font-size:13px;">The words stay on our server until you open them, then only you can read them.</p>`,
-    cta: { label: "Open the letter", url: `${APP_URL}/letters` },
-    text: `A letter from ${input.fromName} unlocked: ${APP_URL}/letters`,
+    cta: { label: "Open the letter", url: `${appUrl}/letters` },
+    text: `A letter from ${input.fromName} unlocked: ${appUrl}/letters`,
   });
 }
 
@@ -216,12 +220,13 @@ export async function sendReminderEmail(input: {
   href?: string;
   subject?: string;
 }) {
+  const appUrl = await getRequestAppUrl();
   return deliver({
     to: input.to,
     subject: input.subject ?? input.title,
     title: input.title,
     body: `<p style="margin:0;">${input.body}</p>`,
-    cta: input.href ? { label: "Open Between Us", url: `${APP_URL}${input.href}` } : undefined,
+    cta: input.href ? { label: "Open Between Us", url: `${appUrl}${input.href}` } : undefined,
     text: `${input.title} — ${input.body}`,
   });
 }

@@ -41,7 +41,8 @@ export async function savePushSubscription(input: {
   try {
     const user = await requireUser();
     if (!input?.endpoint || !input.keys?.p256dh || !input.keys?.auth) return fail("Invalid subscription");
-    await registerPushSubscription(user.id, input, null);
+    const saved = await registerPushSubscription(user.id, input, null);
+    if (!saved) return fail("This device is already registered to another account.");
     revalidatePath("/settings");
     return ok(undefined, "Push notifications enabled on this device");
   } catch (error) {
@@ -51,8 +52,8 @@ export async function savePushSubscription(input: {
 
 export async function deletePushSubscription(endpoint: string): Promise<ActionResult> {
   try {
-    await requireUser();
-    await removePushSubscription(endpoint);
+    const user = await requireUser();
+    await removePushSubscription(user.id, endpoint);
     revalidatePath("/settings");
     return ok(undefined, "Push notifications disabled on this device");
   } catch (error) {

@@ -36,9 +36,10 @@ export async function createVoiceMemory(input: {
 export async function deleteVoiceMemory(id: string, room: CoupleRoom, userId: string) {
   const voice = await voices().findById(id);
   if (!voice || voice.roomId !== room._id) return false;
-  // Recordings stay editable by their author; a partner can remove their own.
-  if (voice.userId !== userId && voice.roomId !== room._id) return false;
-  return (await voices().deleteOne({ _id: id })) > 0;
+  // Room membership authorizes reading shared memories, not deleting the
+  // partner's recording. Only the author may remove it.
+  if (voice.userId !== userId) return false;
+  return (await voices().deleteOne({ _id: id, userId })) > 0;
 }
 
 export async function voiceStats(room: CoupleRoom) {

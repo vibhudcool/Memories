@@ -1,7 +1,19 @@
 import type { NextConfig } from "next";
 
+// Next.js blocks cross-origin development resources by default. Arena previews
+// need this exact host so the client bundle and React hydration can load. Do
+// not use a wildcard: this is a development-server origin check, not an auth
+// trust policy.
+const sandboxDevOrigin = process.env.E2B_SANDBOX_ID
+  ? `${process.env.PORT ?? "3000"}-${process.env.E2B_SANDBOX_ID}.e2b.app`
+  : undefined;
+const allowedDevOrigins = [sandboxDevOrigin, process.env.VERCEL_URL].filter(
+  (origin): origin is string => Boolean(origin),
+);
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  allowedDevOrigins,
   serverExternalPackages: ["mongoose", "web-push", "better-auth"],
   images: {
     remotePatterns: [

@@ -168,28 +168,41 @@ export async function registerPushSubscription(
   userId: string,
   subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
   userAgent?: string | null,
-) {
+): Promise<boolean> {
   const existing = await pushSubs().findOne({ endpoint: subscription.endpoint });
   if (existing) {
+    // An endpoint is a credential for a device, not a public identifier that
+    // another signed-in user may claim or take over.
+    if (existing.userId !== userId) return false;
     await pushSubs().updateOne(
-      { _id: existing._id },
-      { $set: { userId, keys: subscription.keys, userAgent: userAgent ?? null, updatedAt: new Date() } },
+      { _id: existing._id, userId },
+      { $set: { keys: subscription.keys, userAgent: userAgent ?? null, updatedAt: new Date() } },
     );
-    return;
+    return true;
   }
-  await pushSubs().insert({
-    _id: crypto.randomUUID(),
-    userId,
-    endpoint: subscription.endpoint,
-    keys: subscription.keys,
-    userAgent: userAgent ?? null,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  } as PushSubscription);
+  try {
+    await pushSubs().insert({
+      _id: crypto.randomUUID(),
+      userId,
+      endpoint: subscription.endpoint,
+      keys: subscription.keys,
+      userAgent: userAgent ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as PushSubscription);
+    return true;
+  } catch (error) {
+    // The unique endpoint index also closes the concurrent-registration race.
+    if (error instanceof DuplicateRecordError) {
+      const concurrent = await pushSubs().findOne({ endpoint: subscription.endpoint });
+      return concurrent?.userId === userId;
+    }
+    throw error;
+  }
 }
 
-export async function removePushSubscription(endpoint: string) {
-  return pushSubs().deleteOne({ endpoint });
+export async function removePushSubscription(userId: string, endpoint: string) {
+  return pushSubs().deleteOne({ userId, endpoint });
 }
 
 export async function pushSubscriptionsForUser(userId: string) {

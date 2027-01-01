@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { safeAuthRedirect } from "@/lib/auth-redirect";
 
 export function GoogleButton({
   label = "Continue with Google",
@@ -15,6 +16,7 @@ export function GoogleButton({
   callbackURL?: string;
 }) {
   const [loading, setLoading] = useState(false);
+  const destination = safeAuthRedirect(callbackURL);
 
   return (
     <Button
@@ -24,7 +26,7 @@ export function GoogleButton({
       disabled={loading}
       onClick={async () => {
         setLoading(true);
-        const { error } = await authClient.signIn.social({ provider: "google", callbackURL });
+        const { error } = await authClient.signIn.social({ provider: "google", callbackURL: destination });
         if (error) {
           setLoading(false);
           toast.error(error.message ?? "Google sign-in is not available right now.");

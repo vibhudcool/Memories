@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
+import { safeAuthRedirect } from "@/lib/auth-redirect";
 import { loginSchema, type LoginInput } from "@/validations/auth";
 
 export function LoginForm() {
@@ -23,6 +24,7 @@ export function LoginForm() {
   const [twoFactor, setTwoFactor] = useState(false);
   const [otp, setOtp] = useState("");
   const [pending, setPending] = useState(false);
+  const destination = safeAuthRedirect(params.get("next"));
 
   const form = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
@@ -35,7 +37,7 @@ export function LoginForm() {
       email: values.email,
       password: values.password,
       rememberMe: values.remember ?? true,
-      callbackURL: "/dashboard",
+      callbackURL: destination,
     });
     if (authError) {
       setError(
@@ -49,7 +51,7 @@ export function LoginForm() {
       setTwoFactor(true);
       return;
     }
-    window.location.replace(params.get("next") ?? "/dashboard");
+    window.location.replace(destination);
   });
 
   const verify = async () => {
@@ -65,7 +67,7 @@ export function LoginForm() {
       }
     }
     toast.success("Welcome back");
-    window.location.replace("/dashboard");
+    window.location.replace(destination);
   };
 
   if (twoFactor) {
@@ -99,7 +101,7 @@ export function LoginForm() {
     <div className="space-y-4">
       <GoogleButton label="Continue with Google" />
       <AuthDivider />
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      <form onSubmit={onSubmit} method="post" className="space-y-4" noValidate>
         <FormError message={error} />
         <div className="space-y-1.5">
           <Label htmlFor="email">Email</Label>

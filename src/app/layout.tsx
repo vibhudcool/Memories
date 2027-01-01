@@ -3,10 +3,11 @@ import type { Metadata, Viewport } from "next";
 import { PwaRegister } from "@/components/shared/pwa-register";
 import { ThemeScript } from "@/components/theme/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { DEFAULT_APP_URL, getConfiguredAppUrl } from "@/lib/request-url";
 
 import "./globals.css";
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+const APP_URL = getConfiguredAppUrl() || DEFAULT_APP_URL;
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
