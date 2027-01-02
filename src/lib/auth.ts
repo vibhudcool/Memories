@@ -12,7 +12,13 @@ import { resolveAuthIpOptions } from "@/lib/auth-ip";
 import { getLocalDatabase, markLocalDirty, type LocalDatabase } from "@/lib/db/local-store";
 import { getMongoDb, isMongoEnabled } from "@/lib/db/repo";
 import { isMailConfigured, sendPasswordResetEmail, sendVerificationEmail } from "@/lib/mail";
-import { DEFAULT_APP_URL, getConfiguredAppOrigins, getConfiguredAppUrl } from "@/lib/request-url";
+import {
+  DEFAULT_APP_URL,
+  getConfiguredAppOrigins,
+  getConfiguredAppUrl,
+  isCurrentPreviewOrigin,
+  resolveRequestOrigin,
+} from "@/lib/request-url";
 import { getUserById } from "@/services/profiles.service";
 
 const configuredAppUrl = getConfiguredAppUrl();
@@ -105,6 +111,31 @@ async function authSecret(): Promise<string> {
   }
 }
 
+/**
+ * Better Auth also checks Origin on requests that carry a session cookie.
+ * Include the validated public origin for the current request in addition to
+ * explicitly configured origins, so a production canonical URL does not make
+ * an exact Arena/Vercel preview origin fail with INVALID_ORIGIN.
+ */
+async function authTrustedOrigins(request?: Request): Promise<string[]> {
+  const origins = new Set(getConfiguredAppOrigins());
+  if (request) {
+    try {
+      const resolution = resolveRequestOrigin(request.headers);
+      if (
+        resolution.ok &&
+        (!configuredAppUrl || isCurrentPreviewOrigin(resolution.origin) || getConfiguredAppOrigins().includes(resolution.origin))
+      ) {
+        origins.add(resolution.origin);
+      }
+    } catch {
+      // Better Auth will perform its normal origin validation if request
+      // metadata cannot be resolved safely.
+    }
+  }
+  return [...origins];
+}
+
 async function createAuth() {
   const database = isMongoEnabled()
     ? mongodbAdapter(await getMongoDb())
@@ -121,7 +152,7 @@ async function createAuth() {
     baseURL: authBaseURL,
     secret: await authSecret(),
     database,
-    trustedOrigins: getConfiguredAppOrigins(),
+    trustedOrigins: authTrustedOrigins,
     session: {
       expiresIn: 60 * 60 * 24 * 30,
       updateAge: 60 * 60 * 24,

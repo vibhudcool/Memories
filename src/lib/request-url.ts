@@ -88,9 +88,36 @@ export function isAllowedRequestHost(host: string, env: Partial<NodeJS.ProcessEn
   return isSandboxPreviewHost(normalizedHost, env);
 }
 
-function isLoopbackRequestHost(host: string): boolean {
+export function isLoopbackRequestHost(host: string): boolean {
   const hostname = host.replace(/:\d+$/, "").replace(/^\[|\]$/g, "").toLowerCase();
   return hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "::1" || hostname.startsWith("127.");
+}
+
+/**
+ * Return whether an origin belongs to the exact preview deployment for this
+ * process. Configured production hosts are handled separately by
+ * getConfiguredAppOrigins; this must not become a platform-wide wildcard.
+ */
+export function isCurrentPreviewOrigin(origin: string, env: Partial<NodeJS.ProcessEnv> = process.env): boolean {
+  try {
+    const parsed = new URL(origin);
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.username ||
+      parsed.password ||
+      parsed.pathname !== "/" ||
+      parsed.search ||
+      parsed.hash ||
+      isLoopbackRequestHost(parsed.host)
+    ) {
+      return false;
+    }
+    if (isSandboxPreviewHost(parsed.host, env)) return true;
+    const host = parsed.host.toLowerCase();
+    return VERCEL_HOST_ENV_KEYS.some((key) => normalizedConfiguredHost(env[key]) === host);
+  } catch {
+    return false;
+  }
 }
 
 function parseOriginHeader(value: string | null, env: Partial<NodeJS.ProcessEnv>): URL | null | false {
@@ -165,8 +192,20 @@ export function resolveRequestOrigin(
   if (forwardedHost && !forwardedIsLoopback) {
     if (!isAllowedRequestHost(forwardedHost, env)) return { ok: false };
     const protocol = forwardedProtocol || "https";
-    const resolved = new URL(`${protocol}://${forwardedHost}`).origin;
-    if (browserOrigin && browserOrigin.origin !== resolved) return { ok: false };
+    const resolvedUrl = new URL(`${protocol}://${forwardedHost}`);
+    const resolved = resolvedUrl.origin;
+    if (browserOrigin && browserOrigin.origin !== resolved) {
+      // A TLS-terminating proxy can forward the public host with an internal
+      // HTTP protocol. Only use the browser's HTTPS origin when its host is
+      // exactly the already-allowlisted forwarded host; never trust a
+      // different origin or a wildcard.
+      const isTlsTermination =
+        protocol === "http" &&
+        browserOrigin.protocol === "https:" &&
+        browserOrigin.host === resolvedUrl.host;
+      if (!isTlsTermination) return { ok: false };
+      return { ok: true, origin: browserOrigin.origin };
+    }
     return { ok: true, origin: resolved };
   }
 
@@ -222,5 +261,10 @@ export function normalizeAuthRequest(request: Request, canonicalAppUrl = getConf
   const target = new URL(`${resolution.origin}${current.pathname}${current.search}`);
   const normalized = new Request(target, request);
   normalized.headers.set("host", target.host);
+  // Keep proxy metadata consistent with the validated public URL. Better
+  // Auth may optionally trust forwarded headers; stale internal values must
+  // not make it derive a different origin after normalization.
+  normalized.headers.set("x-forwarded-host", target.host);
+  normalized.headers.set("x-forwarded-proto", target.protocol === "https:" ? "https" : "http");
   return normalized;
 }
